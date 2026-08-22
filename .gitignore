@@ -3,3 +3,7 @@ node_modules/
 .DS_Store
 client/build/
 *.log
+.vercel
+
+.vercel
+.env*

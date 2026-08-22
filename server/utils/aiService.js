@@ -2,11 +2,28 @@ const OpenAI = require("openai");
 
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
+  baseURL:
+    process.env.AI_BASE_URL ||
+    "https://generativelanguage.googleapis.com/v1beta/openai/",
 });
+
+const MODEL = process.env.AI_MODEL || "gemini-3.6-flash";
+
+const extractJSON = (text) => {
+  const thinkMatch = text.match(/<\/think>[\s\S]*/);
+  let cleaned = thinkMatch ? thinkMatch[0].replace(/<\/think>/, "") : text;
+  cleaned = cleaned.replace(/```json|```/g, "").trim();
+  const start = cleaned.indexOf("[");
+  const end = cleaned.lastIndexOf("]");
+  if (start !== -1 && end !== -1) {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  }
+  return JSON.parse(cleaned);
+};
 
 const generateSummary = async (text) => {
   const response = await openai.chat.completions.create({
-    model: "gpt-3.5-turbo",
+    model: MODEL,
     messages: [
       {
         role: "system",
@@ -21,16 +38,16 @@ const generateSummary = async (text) => {
     temperature: 0.5,
     max_tokens: 1500,
   });
-  return response.choices[0].message.content;
+  return response.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
 };
 
 const generateQuiz = async (text, numQuestions = 5) => {
   const response = await openai.chat.completions.create({
-    model: "gpt-3.5-turbo",
+    model: MODEL,
     messages: [
       {
         role: "system",
-        content: `You are a quiz generator. Create ${numQuestions} multiple choice questions based on the provided text. Return ONLY valid JSON in this exact format:
+        content: `You are a quiz generator. Create ${numQuestions} multiple choice questions based on the provided text. Return ONLY a valid JSON array in this exact format:
 [
   {
     "question": "The question text",
@@ -51,16 +68,16 @@ Do not include any text outside the JSON array.`,
   });
 
   const content = response.choices[0].message.content;
-  return JSON.parse(content);
+  return extractJSON(content);
 };
 
 const generateFlashcards = async (text, numCards = 8) => {
   const response = await openai.chat.completions.create({
-    model: "gpt-3.5-turbo",
+    model: MODEL,
     messages: [
       {
         role: "system",
-        content: `You are a flashcard generator. Create ${numCards} flashcards based on the provided text. Return ONLY valid JSON in this exact format:
+        content: `You are a flashcard generator. Create ${numCards} flashcards based on the provided text. Return ONLY a valid JSON array in this exact format:
 [
   {
     "front": "Question or term on the front",
@@ -79,7 +96,7 @@ Focus on key terms, concepts, formulas, and important facts. Do not include any 
   });
 
   const content = response.choices[0].message.content;
-  return JSON.parse(content);
+  return extractJSON(content);
 };
 
 const chatWithNotes = async (messages, noteContent) => {
@@ -89,13 +106,13 @@ const chatWithNotes = async (messages, noteContent) => {
   };
 
   const response = await openai.chat.completions.create({
-    model: "gpt-3.5-turbo",
+    model: MODEL,
     messages: [systemMessage, ...messages],
     temperature: 0.7,
     max_tokens: 1000,
   });
 
-  return response.choices[0].message.content;
+  return response.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
 };
 
 const askGuru = async (question, context = "") => {
@@ -109,13 +126,13 @@ const askGuru = async (question, context = "") => {
     : question;
 
   const response = await openai.chat.completions.create({
-    model: "gpt-3.5-turbo",
+    model: MODEL,
     messages: [systemMessage, { role: "user", content: userMessage }],
     temperature: 0.7,
     max_tokens: 1500,
   });
 
-  return response.choices[0].message.content;
+  return response.choices[0].message.content.replace(/<think>[\s\S]*?<\/think>\s*/g, "");
 };
 
 module.exports = {
